@@ -24,7 +24,8 @@ define([
     'Magento_Ui/js/modal/modal',
     'MercadoPago_AdbPayment/js/view/payment/method-renderer/three_ds',
     'MercadoPago_AdbPayment/js/view/payment/utils',
-    'MercadoPago_AdbPayment/js/view/payment/metrics'
+    'MercadoPago_AdbPayment/js/view/payment/metrics',
+    'MercadoPago_AdbPayment/js/model/finance-cost'
 ], function (
     _,
     $,
@@ -45,7 +46,8 @@ define([
     modal,
     threeDs,
     utils,
-    metrics
+    metrics,
+    financeCost
 ) {
     'use strict';
 
@@ -162,14 +164,8 @@ define([
             });
 
             quote.totals.subscribe((value) => {
-                var financeCostAmount = 0;
-
-                _.map(quote.totals()['total_segments'], (segment) => {
-                    if (segment['code'] === 'finance_cost_amount') {
-                        financeCostAmount = segment['value'];
-                    }
-                });
-                self.amount(value.base_grand_total - financeCostAmount);
+                // The finance cost segment is in quote currency: subtract its base currency value.
+                self.amount(financeCost.getBaseAmountWithoutFinanceCost(value));
             });
 
             self.amount.subscribe((value) => {
@@ -299,7 +295,7 @@ define([
                         self.installmentTextCFT(value);
                         break;
                 }
-            }); 
+            });
         },
 
         /**
@@ -571,11 +567,11 @@ define([
             }).then((result) => {
                 if (result[0] && result[0].payer_costs) {
                     var listInstallments = result[0].payer_costs;
-    
+
                     if (self.getMpSiteId() === 'MCO' || self.getMpSiteId() === 'MPE' || self.getMpSiteId() === 'MLC') {
                         utils.addTextInterestForInstallment(listInstallments);
                     }
-    
+
                     self.creditCardListInstallments(result[0].payer_costs);
                 }
             });
@@ -658,7 +654,7 @@ define([
                 type: 'popup',
                 responsive: false,
                 innerScroll: false,
-                title: $t('Complete the bank validation so your payment can be approved'), 
+                title: $t('Complete the bank validation so your payment can be approved'),
                 modalClass: 'modal-challenge',
                 closed: function () {
                     self.destroyModal();
@@ -728,15 +724,15 @@ define([
             try {
                 const interval = 2000;
                 let elapsedTime = 0;
-          
+
                 const intervalId = setInterval(() => {
                     this.getPaymentStatus();
                     var paymentStatus = this.getPaymentStatusResponse();
-    
+
                     if (elapsedTime >= 10000 || paymentStatus.status === 'approved' || paymentStatus.status === 'rejected') {
                         $('#modal-3ds-challenge').modal('closeModal');
                         this.destroyModal();
-                        clearInterval(intervalId); 
+                        clearInterval(intervalId);
                         this.placeOrder();
                         metrics.sendMetric(
                             'mp_3ds_success_pooling_time',

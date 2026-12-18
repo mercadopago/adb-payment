@@ -11,6 +11,7 @@ namespace MercadoPago\AdbPayment\Gateway\Response;
 use InvalidArgumentException;
 use Magento\Payment\Gateway\Data\PaymentDataObjectInterface;
 use Magento\Payment\Gateway\Response\HandlerInterface;
+use MercadoPago\AdbPayment\Gateway\Config\Config;
 
 /**
  * Gateway response for setting External Id.
@@ -21,6 +22,19 @@ class ExtOrdIdHandler implements HandlerInterface
      * Response Pay Ticket block name.
      */
     public const ID = 'id';
+
+    /**
+     * @var Config
+     */
+    private $config;
+
+    /**
+     * @param Config $config
+     */
+    public function __construct(Config $config)
+    {
+        $this->config = $config;
+    }
 
     /**
      * Handles.
@@ -43,6 +57,13 @@ class ExtOrdIdHandler implements HandlerInterface
         $payment = $paymentDO->getPayment();
 
         $order = $payment->getOrder();
+
+        if ($payment->getAdditionalInformation(Config::PAYMENT_IS_TEST) === null) {
+            $payment->setAdditionalInformation(
+                Config::PAYMENT_IS_TEST,
+                $this->config->isTestToken((int) $order->getStoreId())
+            );
+        }
 
         $order->setExtOrderId($response[self::ID]);
     }

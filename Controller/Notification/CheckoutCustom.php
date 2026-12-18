@@ -107,12 +107,8 @@ class CheckoutCustom extends MpIndex implements CsrfAwareActionInterface
         $paymentsDetails,
         $respData = null
     ) {
-        $searchCriteria = $this->searchCriteria->addFilter('txn_id', $mpTransactionId)
-            ->create();
-
         try {
-            /** @var TransactionRepositoryInterface $transactions */
-            $transactions = $this->transaction->getList($searchCriteria)->getItems();
+            $transactions = $this->getNotificationTransactions($mpTransactionId, $this->notificationStoreId, null);
 
             if($transactions === null || sizeof($transactions) === 0)
             {

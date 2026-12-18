@@ -48,5 +48,18 @@
             "finance_cost_amount_refund": true,
             "base_finance_cost_amount_refund": true
         }
+    },
+    "mercadopago_cancellation_verification": {
+        "column": {
+            "order_id": true,
+            "verification": true,
+            "delivered": true,
+            "event_details": true,
+            "created_at": true
+        },
+        "constraint": {
+            "PRIMARY": true,
+            "FK_C70F9B577A9803F6CC810372CEC1DBF9": true
+        }
     }
 }

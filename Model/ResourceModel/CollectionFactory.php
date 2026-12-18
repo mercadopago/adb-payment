@@ -41,22 +41,50 @@ class CollectionFactory
         $this->objectManager = $objectManager;
         $this->instanceName = $instanceName;
     }
-    
+
     /**
-     * Create class instance with specified parameters
+     * Create a collection of quote MP payments scoped to a single quote.
      *
-     * @param int|null $quoteId
+     * The collection is always filtered: when no valid quote id (a positive integer, or a string of
+     * digits) is given, an impossible condition is applied so the collection never returns, and
+     * callers such as deleteByQuoteId() never act on, records of other quotes.
+     *
+     * @param int|string|null $quoteId
      * @return Collection
      */
-    public function create(?int $quoteId = null)
+    public function create($quoteId = null)
     {
         /** @var Collection $collection */
         $collection = $this->objectManager->create($this->instanceName);
+        $quoteId = $this->normalizeQuoteId($quoteId);
 
-        if ($quoteId) {
-            $collection->addFieldToFilter('quote_id', $quoteId);
+        if ($quoteId === null) {
+            $collection->getSelect()->where('1 = 0');
+
+            return $collection;
         }
 
+        $collection->addFieldToFilter('quote_id', $quoteId);
+
         return $collection;
+    }
+
+    /**
+     * Get the quote id as a positive integer, or null when it is not one.
+     *
+     * @param mixed $quoteId
+     * @return int|null
+     */
+    private function normalizeQuoteId($quoteId): ?int
+    {
+        if (is_int($quoteId)) {
+            return $quoteId > 0 ? $quoteId : null;
+        }
+
+        if (is_string($quoteId) && ctype_digit($quoteId) && (int) $quoteId > 0) {
+            return (int) $quoteId;
+        }
+
+        return null;
     }
 }

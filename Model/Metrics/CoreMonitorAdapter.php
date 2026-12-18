@@ -71,9 +71,10 @@ class CoreMonitorAdapter
      * @param string $eventType
      * @param mixed $value
      * @param string|null $message
-     * @return void
+     * @param array $details Low-cardinality tags, sent as the payload's "details" object.
+     * @return bool True when Core Monitor accepted the event.
      */
-    public function sendEvent(string $eventType, $value, ?string $message = null): void
+    public function sendEvent(string $eventType, $value, ?string $message = null, array $details = []): bool
     {
         try {
             // Build payload
@@ -93,6 +94,10 @@ class CoreMonitorAdapter
                 $payload['message'] = $message;
             }
 
+            if (!empty($details)) {
+                $payload['details'] = $details;
+            }
+
             // Build URL
             $url = self::CORE_MONITOR_BASE_URL . '/' . $eventType;
 
@@ -110,7 +115,7 @@ class CoreMonitorAdapter
 
             // Check response status
             $statusCode = $this->httpClient->getStatus();
-            if ($statusCode >= 400) {
+            if ($statusCode < 200 || $statusCode >= 300) {
                 $this->logger->warning(
                     'Core Monitor API error',
                     [
@@ -120,8 +125,11 @@ class CoreMonitorAdapter
                         'response' => $this->httpClient->getBody()
                     ]
                 );
+                return false;
             }
-        } catch (\Exception $e) {
+
+            return true;
+        } catch (\Throwable $e) {
             // Silent - never break business flow
             $this->logger->error(
                 'Core Monitor adapter failed',
@@ -130,9 +138,7 @@ class CoreMonitorAdapter
                     'event_type' => $eventType
                 ]
             );
+            return false;
         }
     }
 }
-
-
-

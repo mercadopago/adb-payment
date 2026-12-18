@@ -11,7 +11,7 @@ namespace MercadoPago\AdbPayment\Helper;
 use MercadoPago\AdbPayment\Gateway\Config\Config;
 
 /**
- * Helper to build headers for Order API requests.
+ * Helper to build headers for payment and Order API queries.
  */
 class OrderApiHeadersBuilder
 {
@@ -37,11 +37,12 @@ class OrderApiHeadersBuilder
      * Build headers for Order API requests.
      *
      * @param string $storeId
+     * @param bool|null $isTest
      * @return array
      */
-    public function buildHeaders(string $storeId): array
+    public function buildHeaders(string $storeId, ?bool $isTest = null): array
     {
-        $baseHeaders = $this->config->getClientHeadersMpPluginsPhpSdk($storeId);
+        $baseHeaders = $this->buildPaymentHeaders($storeId, $isTest);
 
         return array_merge(
             $baseHeaders,
@@ -49,5 +50,25 @@ class OrderApiHeadersBuilder
                 self::CONTENT_TYPE_JSON,
             ]
         );
+    }
+
+    /**
+     * Build query headers using the payment's creation environment when available.
+     *
+     * @param string $storeId
+     * @param bool|null $isTest
+     * @return array
+     */
+    public function buildPaymentHeaders(string $storeId, ?bool $isTest = null): array
+    {
+        $token = $this->config->getPaymentQueryClientSecret((int) $storeId, $isTest);
+        $headers = $this->config->getClientHeadersNoAuthMpPluginsPhpSdk((int) $storeId);
+        $headers[] = 'Authorization: Bearer ' . $token;
+
+        if (strpos((string) $token, 'TEST-') === 0) {
+            $headers[] = 'x-test-token: true';
+        }
+
+        return $headers;
     }
 }

@@ -15,7 +15,7 @@ class UpdatePayment
 {
     /**
      * Update payment information from MercadoPago notification.
-     * 
+     *
      * Supports both Payment API (payments_details) and Order API structures.
      *
      * @param Order $order
@@ -34,7 +34,7 @@ class UpdatePayment
         if ($isOrderApi) {
             $additionalInfo['mp_status'] = $mpNotification['status'] ?? null;
             $additionalInfo['mp_status_detail'] = $mpNotification['status_detail'] ?? null;
-            
+
             $payment->setAdditionalInformation($additionalInfo);
             $order->setPayment($payment);
             $order->save();
@@ -44,7 +44,7 @@ class UpdatePayment
         foreach ($paymentsData as $paymentNotification) {
             $nid = $paymentNotification['id'];
             $payIndex = "";
-            $payKey = array_search($nid, $additionalInfo);
+            $payKey = $this->findPaymentKey($additionalInfo, $nid);
             if(
                 isset($mpNotification["multiple_payment_transaction_id"]) &&
                 !empty($mpNotification["multiple_payment_transaction_id"]) ||
@@ -62,5 +62,26 @@ class UpdatePayment
         $payment->setAdditionalInformation($additionalInfo);
         $order->setPayment($payment);
         $order->save();
+    }
+
+    /**
+     * Find an indexed payment ID without matching unrelated payment metadata.
+     *
+     * @param array $additionalInfo
+     * @param string|int $paymentId
+     * @return string|null
+     */
+    private function findPaymentKey(array $additionalInfo, $paymentId): ?string
+    {
+        foreach ($additionalInfo as $key => $value) {
+            if (preg_match('/^payment_[0-9]+_id$/', (string) $key)
+                && (is_int($value) || is_string($value))
+                && (string) $value === (string) $paymentId
+            ) {
+                return (string) $key;
+            }
+        }
+
+        return null;
     }
 }

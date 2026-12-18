@@ -12,7 +12,7 @@ class Fingerprint extends PaymentHelper {
 /**
      * Get finger print link
      *
-     * @param string $localization
+     * @param string|null $localization
      * @return string
      */
     public function getFingerPrintLink($localization)
@@ -27,11 +27,7 @@ class Fingerprint extends PaymentHelper {
             'MCO' => 'https://www.mercadopago.com.co/ayuda/terminos-y-politicas_194',
         ];
 
-        if (array_key_exists($localization, $siteId)) {
-            return $siteId[$localization];
-        }
-
-        return $siteId['MLA'];
+        return $siteId[$localization ?? 'MLA'] ?? $siteId['MLA'];
     }
 
 }

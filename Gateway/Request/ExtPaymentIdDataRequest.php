@@ -11,6 +11,7 @@ namespace MercadoPago\AdbPayment\Gateway\Request;
 use InvalidArgumentException;
 use Magento\Payment\Gateway\Data\PaymentDataObjectInterface;
 use Magento\Payment\Gateway\Request\BuilderInterface;
+use MercadoPago\AdbPayment\Gateway\Config\Config;
 
 /**
  * Gateway requests to define payment external reference.
@@ -45,6 +46,7 @@ class ExtPaymentIdDataRequest implements BuilderInterface
 
         return [
             self::MP_REFERENCE_ID => preg_replace('/[^0-9]/', '', $mpPaymentId),
+            Config::PAYMENT_IS_TEST => $addInfo[Config::PAYMENT_IS_TEST] ?? null,
         ];
     }
 }

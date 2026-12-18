@@ -51,13 +51,17 @@ class MetricsClient
      * @param string $eventType
      * @param mixed $value
      * @param string|null $message
-     * @return void
+     * @param array $details Low-cardinality tags, sent as the payload's "details" object.
+     * @return bool True when Core Monitor accepted the event.
      */
-    public function sendEvent(string $eventType, $value, ?string $message = null): void
+    public function sendEvent(string $eventType, $value, ?string $message = null, array $details = []): bool
     {
         try {
-            $this->adapter->sendEvent($eventType, $value, $message);
-        } catch (\Exception $e) {
+            if (empty($details)) {
+                return $this->adapter->sendEvent($eventType, $value, $message);
+            }
+            return $this->adapter->sendEvent($eventType, $value, $message, $details);
+        } catch (\Throwable $e) {
             $this->logger->error(
                 'Metrics client failed',
                 [
@@ -65,7 +69,7 @@ class MetricsClient
                     'event_type' => $eventType
                 ]
             );
+            return false;
         }
     }
 }
-

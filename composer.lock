@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "a92c6f331fa94b60f7d3c675fa7ee067",
+    "content-hash": "d7611e3e0f51ad3357ca14ececc32c14",
     "packages": [
         {
             "name": "mp-plugins/php-sdk",

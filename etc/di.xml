@@ -51,6 +51,14 @@
         <!-- API - Payment Status-->
     <preference for="MercadoPago\AdbPayment\Api\PaymentStatusManagementInterface" type="MercadoPago\AdbPayment\Model\Api\PaymentStatusManagement" />
 
+    <!-- API - Session ownership checks for the anonymous routes -->
+    <type name="MercadoPago\AdbPayment\Model\Api\CheckoutOwnershipValidator">
+        <arguments>
+            <argument name="checkoutSession" xsi:type="object">Magento\Checkout\Model\Session\Proxy</argument>
+            <argument name="customerSession" xsi:type="object">Magento\Customer\Model\Session\Proxy</argument>
+        </arguments>
+    </type>
+
     <!-- API - Finance Cost -->
     <preference for="MercadoPago\AdbPayment\Api\GuestFinanceCostManagementInterface" type="MercadoPago\AdbPayment\Model\Api\GuestFinanceCostManagement" />
     <preference for="MercadoPago\AdbPayment\Api\FinanceCostManagementInterface" type="MercadoPago\AdbPayment\Model\Api\FinanceCostManagement" />
@@ -2141,6 +2149,12 @@
         </arguments>
     </type>
 
+    <type name="MercadoPago\AdbPayment\Observer\FinanceCostGrandTotalGuardObserver">
+        <arguments>
+            <argument name="logger" xsi:type="object">MercadoPagoLogger</argument>
+        </arguments>
+    </type>
+
     <type name="MercadoPago\AdbPayment\Model\MPApi\Notification">
         <arguments>
             <argument name="logger" xsi:type="object">MercadoPagoLogger</argument>
@@ -2280,12 +2294,14 @@
     <type name="MercadoPago\AdbPayment\Controller\Notification\CheckoutPro">
         <arguments>
             <argument name="logger" xsi:type="object">MercadoPagoLogger</argument>
+            <argument name="cancellationTelemetry" xsi:type="object">MercadoPago\AdbPayment\Model\Order\Cancellation\CancellationTelemetry</argument>
         </arguments>
     </type>
 
     <type name="MercadoPago\AdbPayment\Controller\Notification\CheckoutCredits">
         <arguments>
             <argument name="logger" xsi:type="object">MercadoPagoLogger</argument>
+            <argument name="cancellationTelemetry" xsi:type="object">MercadoPago\AdbPayment\Model\Order\Cancellation\CancellationTelemetry</argument>
         </arguments>
     </type>
 
@@ -2314,15 +2330,37 @@
         </arguments>
     </type>
 
+    <type name="MercadoPago\AdbPayment\Model\Order\Cancellation\ExpiredOrderCanceller">
+        <arguments>
+            <argument name="logger" xsi:type="object">MercadoPagoLogger</argument>
+        </arguments>
+    </type>
+
+    <type name="MercadoPago\AdbPayment\Model\Order\Cancellation\CancellationTelemetry">
+        <arguments>
+            <argument name="logger" xsi:type="object">MercadoPagoLogger</argument>
+        </arguments>
+    </type>
+
     <type name="MercadoPago\AdbPayment\Cron\CancelCheckoutPro">
         <arguments>
             <argument name="logger" xsi:type="object">MercadoPagoLogger</argument>
+            <!-- Each execution drains batches until no order is left, the time budget (seconds) ends
+                 or this many orders in a row fail the Mercado Pago lookup. -->
+            <argument name="batchSize" xsi:type="number">100</argument>
+            <argument name="timeBudgetSeconds" xsi:type="number">900</argument>
+            <argument name="maxConsecutiveLookupFailures" xsi:type="number">10</argument>
         </arguments>
     </type>
 
     <type name="MercadoPago\AdbPayment\Cron\CancelCheckoutCredits">
         <arguments>
             <argument name="logger" xsi:type="object">MercadoPagoLogger</argument>
+            <!-- Each execution drains batches until no order is left, the time budget (seconds) ends
+                 or this many orders in a row fail the Mercado Pago lookup. -->
+            <argument name="batchSize" xsi:type="number">100</argument>
+            <argument name="timeBudgetSeconds" xsi:type="number">900</argument>
+            <argument name="maxConsecutiveLookupFailures" xsi:type="number">10</argument>
         </arguments>
     </type>
 
@@ -2357,9 +2395,21 @@
         </arguments>
     </type>
 
-    <type name="Magento\Payment\Model\Checks\Composite">
+    <type name="Magento\Quote\Model\Cart\TotalsConverter">
+        <plugin name="mercadopago_finance_cost_segment_base_amount"
+                type="MercadoPago\AdbPayment\Plugin\FinanceCostTotalSegmentBaseAmount"
+        />
+    </type>
+
+    <type name="Magento\Payment\Model\Checks\TotalMinMax">
         <plugin name="max_order_amount_validation_before_place_order"
                 type="MercadoPago\AdbPayment\Plugin\MaximumAmountOrderValidation"
+        />
+    </type>
+
+    <type name="Magento\Payment\Model\Method\Free">
+        <plugin name="mercadopago_adbpayment_free_method_finance_cost"
+                type="MercadoPago\AdbPayment\Plugin\FreeMethodFinanceCostValidation"
         />
     </type>
 
