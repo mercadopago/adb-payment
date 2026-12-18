@@ -9,7 +9,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [1.16.0] - 2026-12-01
 ### Added
-- Add cancellation metrics for Checkout Pro and Checkout Credits: `mp_order_cancellation_evaluation`, `mp_order_cancellation_applied` and `mp_order_cancellation_verification`. When an approved payment is reported for a cancelled order, the module classifies its timing against the cancellation window. The new `mercadopago_cancellation_verification` table in the sales database tracks delivery per order. A subsequent approved notification retries an unconfirmed event with its original classification, reason and tags. Concurrent deliveries or a lost acknowledgement can duplicate the metric.
 - Add `Config::getMerchantPublicKey()` and use it throughout the module. The existing `client_id_production` and `client_id_sandbox` settings continue to hold the public key.
 
 ### Changed
@@ -19,28 +18,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 - Allow the cart and checkout to load on PHP 8.5 when the Mercado Pago site ID is missing. Missing and unrecognized site IDs use the Argentina terms link, and supported sites retain their own link.
 - Keep the second card’s installment selection when checkout totals refresh. Calculate the amount remaining on the second card using the currency’s minor units so rounding preserves the split.
-- Keep payment status queries and legacy notification polling in the environment where the payment was created. If there is no matching credential, stop before querying Mercado Pago. Older payments without environment metadata retain the current-token fallback.
-- Use the store specified by payment metadata when locating transactions and processing notifications. Store filtering happens before the result limit. Legacy notifications with missing payment or preference IDs retain their empty-result responses and the alternative transaction ID used for refunds.
-- For Brazilian boleto orders, obtain the payer’s CPF or CNPJ from the customer tax ID or billing address, checking the other source when the configured one is empty. Use the same document in the payment request and order details. If neither source supplies it, ask the buyer for the document before contacting Mercado Pago. Brazilian stores also show this message if the API rejects a boleto for a missing document.
+- Check payment status with the credentials of the environment (production or sandbox) where the payment was created.
+- In multi-store setups, update the order in the store where the payment was created when processing notifications.
+- For Brazilian boleto orders, take the payer’s CPF or CNPJ from the customer tax ID or the billing address. If neither has it, ask the buyer for the document before sending the payment.
 - Hide the offline payment option list when the store offers a single method. The payment title identifies the method and the due date remains visible.
-- Before cancelling expired Checkout Pro or Checkout Credits orders, check all payments for the current preference using the order’s environment. Keep the order for re-evaluation when a payment is approved or open, a lookup is inconclusive, or the order changes during verification. Confirm an empty search against the preference using the same credential. Recheck under a lock and expire that exact preference only after Magento commits the cancellation, including when the local transaction is missing. Thanks to Francisco F. ([@FranciscoF-KO](https://github.com/FranciscoF-KO)) for the [original contribution](https://github.com/mercadopago/adb-payment/pull/55).
-- Process expired orders in batches of 100 and resume from the saved position after 15 minutes or 10 consecutive lookup failures. One order’s error no longer interrupts the batch. The system log records failures even with payment debugging disabled, and failures in logging or metrics do not interrupt cancellation or preference expiration.
-- Expire Checkout Pro preferences with `PUT /checkout/preferences/{id}/expire` after cancellation. The cron, cancellation observer and `mercadopago:admin:expire_payment` command now use the same expiration action. The cron uses the order’s credential and a 10-second timeout. The observer and CLI use the store’s current credential and a 45-second timeout, and report unsuccessful API responses.
-- Generate the Mercado Pago cron schedule 20 minutes ahead (previously 4) and allow delayed jobs to start up to 60 minutes after their scheduled time (previously 2). This gives PSE and Webpay status jobs time to run when a previous job delays the group.
-
-### Security
-- Security fixes
+- Checkout Pro and Checkout Credits now check payment status before cancelling expired orders. Orders with approved or pending payments stay open for re-evaluation. Thanks to Francisco F. ([@FranciscoF-KO](https://github.com/FranciscoF-KO)) for the [original contribution](https://github.com/mercadopago/adb-payment/pull/55).
+- An error in one expired order no longer stops the cancellation of the others.
+- When an expired order is cancelled, its Checkout Pro payment link is also expired, so it can no longer be paid.
+- PSE and Webpay status checks still run when an earlier Mercado Pago job is delayed.
 
 ### Deprecated
 - `Config::getMerchantGatewayClientId()` is now an alias of `Config::getMerchantPublicKey()`. Extensions intercepting the old getter should move their plugin to the new getter so it still intercepts the module’s own calls.
 
 ## [1.15.7] - 2026-10-27
 ### Changed
-- Rename the Credits payment method to Mercado Crédito (Mercado Parcelado in the `pt_BR` locale), apply UX-approved translations for its minimum-amount error, pending-order comment and logo metadata, and update the Checkout Pro informational copy for Argentina, Mexico, and Brazil (PSW-4837).
-
-### Added
-- Add the local agent documentation freshness reminder and push gate, with mandatory pre-commit setup instructions (PSW-4745).
-- Initialize AOC context for Claude and Codex with the repository identity `pp-adb-payment`, root-resolved SessionStart hooks, and AOC-compatible freshness v1.1.0.
+- Rename the Credits payment method to Mercado Crédito (Mercado Parcelado in the `pt_BR` locale), apply UX-approved translations for its minimum-amount error, pending-order comment and logo metadata, and update the Checkout Pro informational copy for Argentina, Mexico, and Brazil.
 
 ## [1.15.6] - 2026-08-19
 ### Changed
@@ -62,7 +54,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Map payment API errors to 15 categories via `ApiErrorCategoryMapper`; add `payment_method_id` dimension to payment metrics in the credit card flow
 - Validate CPF/CNPJ documents on the backend before the payment API (MLB only); validation extends to per-card document in the two-card flow
 - Segregate document validation metrics by payment flow (`cc`, `twocc`, `ticket`, `pix`)
-- Agent readiness docs: `docs/agent/` (overview, architecture, contracts, runbook, traps), `CONTRIBUTING.md`, team hub links in `AGENTS.md` and `docs/agent/runbook.md`, DoD checklist in `.github/pull_request_template.md`.
 
 ## [1.15.5] - 2026-07-01
 ### Fixed
