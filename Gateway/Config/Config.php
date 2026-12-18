@@ -11,6 +11,7 @@ namespace MercadoPago\AdbPayment\Gateway\Config;
 use Exception;
 use Magento\Framework\App\Config\ScopeConfigInterface;
 use Magento\Framework\App\ProductMetadataInterface;
+use Magento\Framework\Exception\LocalizedException;
 use Magento\Framework\Module\ModuleListInterface;
 use Magento\Framework\Module\ResourceInterface;
 use Magento\Framework\Serialize\Serializer\Json;
@@ -56,6 +57,11 @@ class Config extends PaymentConfig
      * Enviroment Sandbox.
      */
     public const ENVIRONMENT_SANDBOX = 'sandbox';
+
+    /**
+     * Payment creation environment stored in additional information.
+     */
+    public const PAYMENT_IS_TEST = 'mp_is_test';
 
     /**
      * Client.
@@ -123,16 +129,14 @@ class Config extends PaymentConfig
      * Get SDK instance
      *
      * @param int|null $storeId
+     * @param bool|null $isTest
      *
      * @return Sdk
      */
-    public function getSdkInstance(?int $storeId = null): Sdk
+    public function getSdkInstance(?int $storeId = null, ?bool $isTest = null): Sdk
     {
-        $oauth = $this->getMerchantGatewayClientSecret($storeId);
-        $integratorId = $this->getMerchantGatewayIntegratorId($storeId);
-        if ($integratorId === null) {
-            $integratorId = '';
-        }
+        $oauth = $this->getPaymentQueryClientSecret($storeId, $isTest);
+        $integratorId = $this->getMerchantGatewayIntegratorId($storeId) ?? '';
 
         try {
             $sdk = new Sdk($oauth, self::PLATAFORM_ID, self::PRODUCT_ID, $integratorId);
@@ -194,24 +198,38 @@ class Config extends PaymentConfig
     }
 
     /**
-     * Gets the Merchant Gateway Client Id.
+     * Gets the Merchant Public Key for the current environment.
+     *
+     * Stored under the legacy `client_id_production` / `client_id_sandbox` config paths,
+     * labelled "Public Key" in the admin panel.
      *
      * @param int|null $storeId
      * @param string $scope
      *
-     * @return string
+     * @return string|null
+     */
+    public function getMerchantPublicKey(?int $storeId = null, $scope = ScopeInterface::SCOPE_STORES): ?string
+    {
+        $environment = $this->getEnvironmentMode($storeId, $scope);
+
+        return $this->getAddtionalValue('client_id_' . $environment, $storeId, $scope);
+    }
+
+    /**
+     * Gets the Merchant Gateway Client Id.
+     *
+     * @deprecated since 1.16.0 Use Config::getMerchantPublicKey() instead.
+     *             The stored value is the Merchant Public Key, not an OAuth client id.
+     * @see Config::getMerchantPublicKey()
+     *
+     * @param int|null $storeId
+     * @param string $scope
+     *
+     * @return string|null
      */
     public function getMerchantGatewayClientId(?int $storeId = null, $scope = ScopeInterface::SCOPE_STORES): ?string
     {
-        $clientId = $this->getAddtionalValue('client_id_production', $storeId, $scope);
-
-        $environment = $this->getEnvironmentMode($storeId, $scope);
-
-        if ($environment === 'sandbox') {
-            $clientId = $this->getAddtionalValue('client_id_sandbox', $storeId, $scope);
-        }
-
-        return $clientId;
+        return $this->getMerchantPublicKey($storeId, $scope);
     }
 
     /**
@@ -224,15 +242,41 @@ class Config extends PaymentConfig
      */
     public function getMerchantGatewayClientSecret(?int $storeId = null, $scope = ScopeInterface::SCOPE_STORES): ?string
     {
-        $clientSecret = $this->getAddtionalValue('client_secret_production', $storeId, $scope);
-
         $environment = $this->getEnvironmentMode($storeId, $scope);
 
-        if ($environment === 'sandbox') {
-            $clientSecret = $this->getAddtionalValue('client_secret_sandbox', $storeId, $scope);
+        return $this->getAddtionalValue('client_secret_' . $environment, $storeId, $scope);
+    }
+
+    /**
+     * Resolve a configured credential matching the payment's creation environment.
+     *
+     * @param int|null $storeId
+     * @param bool|null $isTest
+     * @return string|null
+     * @throws LocalizedException
+     */
+    public function getPaymentQueryClientSecret(?int $storeId = null, ?bool $isTest = null): ?string
+    {
+        $currentToken = $this->getMerchantGatewayClientSecret($storeId);
+        if ($isTest === null) {
+            return $currentToken;
         }
 
-        return $clientSecret;
+        $prefix = $isTest ? 'TEST-' : 'APP_USR-';
+        $tokens = [
+            $currentToken,
+            $this->getAddtionalValue('client_secret_production', $storeId),
+            $this->getAddtionalValue('client_secret_sandbox', $storeId),
+        ];
+        foreach ($tokens as $token) {
+            if (strpos((string) $token, $prefix) === 0) {
+                return $token;
+            }
+        }
+
+        throw new LocalizedException(__(
+            'No Mercado Pago credential matches the payment environment. Check the store credentials.'
+        ));
     }
 
     /**
@@ -244,15 +288,9 @@ class Config extends PaymentConfig
      */
     public function getMerchantGatewayOauth(?int $storeId = null): ?string
     {
-        $oauth = $this->getAddtionalValue('access_token_production', $storeId);
-
         $environment = $this->getEnvironmentMode($storeId);
 
-        if ($environment === 'sandbox') {
-            $oauth = $this->getAddtionalValue('access_token_sandbox', $storeId);
-        }
-
-        return $oauth;
+        return $this->getAddtionalValue('access_token_' . $environment, $storeId);
     }
 
     /**
@@ -382,13 +420,18 @@ class Config extends PaymentConfig
      */
     public function isTestMode(?int $storeId = null): bool
     {
-        $environment = $this->getEnvironmentMode($storeId);
+        return $this->getEnvironmentMode($storeId) === self::ENVIRONMENT_SANDBOX;
+    }
 
-        if ($environment === 'sandbox') {
-            return true;
-        }
-
-        return false;
+    /**
+     * Determine the real environment of the credential used for API requests.
+     *
+     * @param int|null $storeId
+     * @return bool
+     */
+    public function isTestToken(?int $storeId = null): bool
+    {
+        return strpos((string) $this->getMerchantGatewayClientSecret($storeId), 'TEST-') === 0;
     }
 
     /**
@@ -560,7 +603,7 @@ class Config extends PaymentConfig
         $urisScope = $this->getEnvironmentMode($storeId) === self::ENVIRONMENT_SANDBOX ? 'beta' : 'prod';
         $uri = '/ppcore/' . $urisScope . '/payment-methods/v1/payment-methods';
         $clientHeaders = $this->getClientHeadersNoAuthMpPluginsPhpSdk($storeId);
-        $clientHeaders[] = 'Authorization: ' . $this->getMerchantGatewayClientId($storeId);
+        $clientHeaders[] = 'Authorization: ' . $this->getMerchantPublicKey($storeId);
 
         try {
             $result = $client->get($uri, $clientHeaders);
@@ -576,7 +619,7 @@ class Config extends PaymentConfig
                 );
             }
             return [
-                'success'    => isset($response['message']) ? false : true,
+                'success'    => !isset($response['message']),
                 'response'   => $response,
             ];
         } catch (\Exception $e) {

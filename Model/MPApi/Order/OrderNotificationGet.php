@@ -81,17 +81,18 @@ class OrderNotificationGet
      *
      * @param string $orderId
      * @param string $storeId
+     * @param bool|null $isTest
      * @return array
      * @throws Exception
      */
-    public function get(string $orderId, string $storeId): array
+    public function get(string $orderId, string $storeId, ?bool $isTest = null): array
     {
         $requester = new CurlRequester();
         $baseUrl = $this->config->getApiUrl();
         $client = new HttpClient($baseUrl, $requester);
 
         $uri = self::NOTIFICATION_ORDER_URI . $orderId;
-        $headers = $this->headersBuilder->buildHeaders($storeId);
+        $headers = $this->headersBuilder->buildHeaders($storeId, $isTest);
 
         try {
             $result = $client->get($uri, $headers);

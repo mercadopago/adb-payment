@@ -97,6 +97,7 @@ class CancelPaymentClient implements ClientInterface
         $uri = '/v1/payments/'.$paymentId;
         unset($request[self::STORE_ID]);
         unset($request[self::MP_PAYMENT_ID]);
+        unset($request[Config::PAYMENT_IS_TEST]);
         $request['status'] = 'cancelled';
         $serializeResquest = $this->json->serialize($request);
 

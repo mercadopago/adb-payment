@@ -11,6 +11,7 @@ namespace MercadoPago\AdbPayment\Gateway\Request;
 use InvalidArgumentException;
 use Magento\Payment\Gateway\Data\PaymentDataObjectInterface;
 use Magento\Payment\Gateway\Request\BuilderInterface;
+use MercadoPago\AdbPayment\Gateway\Config\Config;
 
 /**
  * Gateway requests to define Order external reference (Order API).
@@ -26,8 +27,6 @@ class ExtOrderIdDataRequest implements BuilderInterface
      * Additional Information key for Payment ID Order.
      */
     public const ORDER_API_PAYMENT_ID_KEY = 'mp_payment_id_order';
-
-    
 
     /**
      * Build.
@@ -54,6 +53,7 @@ class ExtOrderIdDataRequest implements BuilderInterface
         return [
             self::ORDER_API_ID_KEY => $mpOrderId,
             self::ORDER_API_PAYMENT_ID_KEY => $mpPaymentIdOrder,
+            Config::PAYMENT_IS_TEST => $addInfo[Config::PAYMENT_IS_TEST] ?? null,
         ];
     }
 }

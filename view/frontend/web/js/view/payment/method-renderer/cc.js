@@ -20,7 +20,8 @@ define([
     'mage/url',
     'mage/translate',
     'MercadoPago_AdbPayment/js/view/payment/method-renderer/three_ds',
-    'MercadoPago_AdbPayment/js/view/payment/metrics'
+    'MercadoPago_AdbPayment/js/view/payment/metrics',
+    'MercadoPago_AdbPayment/js/model/finance-cost'
 ], function (
     _,
     $,
@@ -35,7 +36,8 @@ define([
     urlFormatter,
     $t,
     threeDs,
-    metrics
+    metrics,
+    financeCost
  ) {
     'use strict';
     return Component.extend({
@@ -132,9 +134,8 @@ define([
             });
 
             quote.totals.subscribe((value) => {
-                const fcObject = value.total_segments.filter(segment => segment.code === 'finance_cost_amount')[0] ?? null
-                const financeCostAmount = fcObject && fcObject.value ? fcObject.value : 0;
-                const amount = self.FormattedCurrencyToInstallments(value.base_grand_total - financeCostAmount);
+                // The finance cost segment is in quote currency: subtract its base currency value.
+                const amount = self.FormattedCurrencyToInstallments(financeCost.getBaseAmountWithoutFinanceCost(value));
 
                 self.amount(amount);
                 self.installmentsAmount(amount);

@@ -17,16 +17,21 @@ use Magento\Payment\Model\Method\Logger;
 use Magento\Store\Model\StoreManagerInterface;
 use MercadoPago\AdbPayment\Gateway\Config\Config as MercadoPagoConfig;
 use MercadoPago\AdbPayment\Model\Console\Command\AbstractModel;
-use MercadoPago\PP\Sdk\HttpClient\HttpClient;
-use MercadoPago\PP\Sdk\HttpClient\Requester\CurlRequester;
+use MercadoPago\AdbPayment\Model\MPApi\PreferenceExpiration;
 
 /**
  * Model Command Line for payment expiration in Mercado Pago.
+ *
+ * Used by the order_cancel_after observer (cancellations outside the expiration crons) and by the CLI
+ * command. The request is made by PreferenceExpiration, the only implementation of the PUT, with the store's
+ * current credential and the checkout time limit (Config::getClientConfigs(), 45 s), as in the Magento 2.3
+ * module. The request is otherwise the one the SDK client sent.
  *
  * @SuppressWarnings(PHPMD.CouplingBetweenObjects)
  */
 class PaymentExpiration extends AbstractModel
 {
+
     /**
      * @var State
      */
@@ -58,18 +63,25 @@ class PaymentExpiration extends AbstractModel
     protected $date;
 
     /**
-     * @param Logger            $logger
-     * @param State             $state
-     * @param MercadoPagoConfig $mercadopagoConfig
-     * @param Json              $json
-     * @param DateTime          $date
+     * @var PreferenceExpiration
+     */
+    protected $preferenceExpiration;
+
+    /**
+     * @param Logger               $logger
+     * @param State                $state
+     * @param MercadoPagoConfig    $mercadopagoConfig
+     * @param Json                 $json
+     * @param DateTime             $date
+     * @param PreferenceExpiration $preferenceExpiration
      */
     public function __construct(
         Logger $logger,
         State $state,
         MercadoPagoConfig $mercadopagoConfig,
         Json $json,
-        DateTime $date
+        DateTime $date,
+        PreferenceExpiration $preferenceExpiration
     ) {
         parent::__construct(
             $logger
@@ -78,6 +90,7 @@ class PaymentExpiration extends AbstractModel
         $this->mercadopagoConfig = $mercadopagoConfig;
         $this->json = $json;
         $this->date = $date;
+        $this->preferenceExpiration = $preferenceExpiration;
     }
 
     /**
@@ -105,43 +118,62 @@ class PaymentExpiration extends AbstractModel
     }
 
     /**
-     * Get Validate Credentials.
+     * Limits of the request: the total timeout of Config::getClientConfigs() (45 s) and no connection limit of
+     * its own (cURL default), as the Magento 2.3 module, whose checkout client takes no connection limit.
      *
-     * @param string   $paymentId
+     * @return array See PaymentStatusLookup::put().
+     */
+    public function getLimits(): array
+    {
+        $configs = $this->mercadopagoConfig->getClientConfigs();
+
+        return ['timeout' => (int) ($configs['timeout'] ?? 0), 'connect_timeout' => 0];
+    }
+
+    /**
+     * Expire the preference with the store's current credential.
+     *
+     * @param string   $paymentId Preference id.
      * @param int|null $storeId
      *
-     * @return bool
+     * @return bool False when the request fails or Mercado Pago does not accept it (HTTP other than 2xx).
      */
     public function setExpiration($paymentId, $storeId): bool
     {
-        $requester = new CurlRequester();
-        $baseUrl = $this->mercadopagoConfig->getApiUrl();
-        $client  = new HttpClient($baseUrl, $requester);
-
-        $clientHeaders = $this->mercadopagoConfig->getClientHeadersMpPluginsPhpSdk($storeId);
-        $uri = '/checkout/preferences/'.$paymentId;
-
-        $sendData = [
-            'expires'               => true,
-            'expiration_date_to'    => $this->date->gmtDate('Y-m-d'),
-        ];
+        $url = $this->mercadopagoConfig->getApiUrl() . PreferenceExpiration::PREFERENCES_PATH . $paymentId;
 
         try {
-            $result = $client->put($uri, $clientHeaders, $this->json->serialize($sendData));
-            $response = $result->getData();
-
-            $this->logger->debug(
-                [
-                    'url'    => $baseUrl . $uri,
-                    'result' => $this->json->serialize($response),
-                ]
+            $this->preferenceExpiration->expire(
+                (string) $paymentId,
+                $this->mercadopagoConfig->getClientHeadersMpPluginsPhpSdk($storeId),
+                $this->getLimits()
             );
-
-            return true;
         } catch (Exception $exc) {
-            $this->logger->debug(['error' => $exc->getMessage()]);
+            $this->logDebug(['url' => $url, 'error' => get_class($exc) . ': ' . $exc->getMessage()]);
+
+            return false;
         }
 
-        return false;
+        // Outside the try: a log failure must not turn a PUT already sent into a failure.
+        $this->logDebug(['url' => $url, 'result' => 'expired']);
+
+        return true;
+    }
+
+    /**
+     * Write to the payment log. Never throws: a log failure neither turns a sent PUT into a failure nor hides
+     * the real error of a failed one.
+     *
+     * @param array $data
+     *
+     * @return void
+     */
+    protected function logDebug(array $data): void
+    {
+        try {
+            $this->logger->debug($data);
+        } catch (\Throwable $exception) {
+            return;
+        }
     }
 }

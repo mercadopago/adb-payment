@@ -14,6 +14,7 @@ use Magento\Framework\Serialize\Serializer\Json;
 use Magento\Payment\Gateway\Http\ClientInterface;
 use Magento\Payment\Gateway\Http\TransferInterface;
 use Magento\Payment\Model\Method\Logger;
+use MercadoPago\AdbPayment\Gateway\Config\Config;
 use MercadoPago\AdbPayment\Model\MPApi\Notification;
 
 /**
@@ -104,7 +105,11 @@ class FetchPaymentClient implements ClientInterface
         $notificationId = $request[self::NOTIFICATION_ID];
 
         try {
-            $data = $this->mpApiNotification->get($notificationId, $storeId);
+            $data = $this->mpApiNotification->get(
+                $notificationId,
+                (string) $storeId,
+                $request[Config::PAYMENT_IS_TEST] ?? null
+            );
 
             $response = array_merge(
                 [

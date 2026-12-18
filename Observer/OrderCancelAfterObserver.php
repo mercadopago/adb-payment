@@ -21,6 +21,14 @@ use MercadoPago\AdbPayment\Model\Console\Command\Adminstrative\PaymentExpiration
 class OrderCancelAfterObserver implements ObserverInterface
 {
     /**
+     * Order data set by the caller that expires the preference itself, after its own commit.
+     *
+     * The expiration crons cancel inside a transaction that holds the order row lock: the remote call
+     * must not run there, because a rollback cannot undo it.
+     */
+    public const DEFER_PREFERENCE_EXPIRATION = 'mp_defer_preference_expiration';
+
+    /**
      * @var SearchCriteriaBuilder
      */
     protected $searchCriteria;
@@ -69,6 +77,11 @@ class OrderCancelAfterObserver implements ObserverInterface
         $orderId = $order->getId();
         $storeId = $order->getStoreId();
 
+        $deferred = $order->getData(self::DEFER_PREFERENCE_EXPIRATION);
+        if ($deferred) {
+            $this->searchCriteria->addFilter('txn_id', $order->getExtOrderId());
+        }
+
         $searchCriteria = $this->searchCriteria
             ->addFilter('order_id', $orderId)
             ->addFilter('txn_type', 'order')
@@ -80,7 +93,9 @@ class OrderCancelAfterObserver implements ObserverInterface
         $transactionId = $transaction->getTxnId();
 
         if ($transactionId) {
-            $this->paymentExpiration->expire($transactionId, $storeId);
+            if (!$deferred) {
+                $this->paymentExpiration->expire($transactionId, $storeId);
+            }
 
             $payment->setTransactionId($transactionId.'-expire');
             $payment->setPreparedMessage(__('Order Canceled.'));

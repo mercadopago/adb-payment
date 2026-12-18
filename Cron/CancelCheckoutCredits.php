@@ -10,122 +10,82 @@
 namespace MercadoPago\AdbPayment\Cron;
 
 use Magento\Framework\App\ResourceConnection;
+use Magento\Framework\FlagManager;
 use Magento\Payment\Model\Method\Logger;
-use Magento\Sales\Model\Order;
 use Magento\Sales\Model\ResourceModel\Order\CollectionFactory;
 use MercadoPago\AdbPayment\Gateway\Config\ConfigCheckoutCredits;
 use MercadoPago\AdbPayment\Model\Console\Command\Notification\FetchStatus;
-use MercadoPago\AdbPayment\Cron\CancelCheckoutPro as CancelCheckoutPro;
+use MercadoPago\AdbPayment\Model\Order\Cancellation\ExpiredOrderCanceller;
+use Psr\Log\LoggerInterface;
 
 /**
  * CronTab for cancel Checkout Credits.
+ *
+ * Same flow as Checkout Pro, for the Checkout Credits method, with its own cursor and limits.
  */
 class CancelCheckoutCredits extends CancelCheckoutPro
 {
-    /**
-     * @var Logger
-     */
-    protected $logger;
-
-    /**
-     * @var FetchStatus
-     */
-    protected $fetchStatus;
-
     /**
      * @var ConfigCheckoutCredits
      */
     protected $configCheckoutCredits;
 
     /**
-     * @var CollectionFactory
-     */
-    protected $collectionFactory;
-
-    /**
-     * @var ResourceConnection
-     */
-    protected $resource;
-
-    /**
      * Constructor.
      *
-     * @param Logger            $logger
-     * @param FetchStatus       $fetchStatus
-     * @param ConfigCheckoutPro $configCheckoutPro
-     * @param CollectionFactory $collectionFactory
-     * @param ResourceConnection $resource;
+     * @param Logger                $logger
+     * @param FetchStatus           $fetchStatus
+     * @param ConfigCheckoutCredits $configCheckoutCredits
+     * @param CollectionFactory     $collectionFactory
+     * @param ResourceConnection    $resource
+     * @param ExpiredOrderCanceller $canceller
+     * @param FlagManager           $flagManager
+     * @param LoggerInterface       $systemLogger                 System log, written also with the debug off.
+     * @param int|string            $batchSize                    Orders read in each batch.
+     * @param int|string            $timeBudgetSeconds            Seconds after which no batch or order starts.
+     * @param int|string            $maxConsecutiveLookupFailures Failed lookups in a row that stop the execution.
      */
     public function __construct(
         Logger $logger,
         FetchStatus $fetchStatus,
         ConfigCheckoutCredits $configCheckoutCredits,
         CollectionFactory $collectionFactory,
-        ResourceConnection $resource
+        ResourceConnection $resource,
+        ExpiredOrderCanceller $canceller,
+        FlagManager $flagManager,
+        LoggerInterface $systemLogger,
+        $batchSize = self::BATCH_SIZE,
+        $timeBudgetSeconds = self::TIME_BUDGET_SECONDS,
+        $maxConsecutiveLookupFailures = self::MAX_CONSECUTIVE_LOOKUP_FAILURES
     ) {
         $this->logger = $logger;
         $this->fetchStatus = $fetchStatus;
         $this->configCheckoutCredits = $configCheckoutCredits;
         $this->collectionFactory = $collectionFactory;
         $this->resource = $resource;
+        $this->canceller = $canceller;
+        $this->flagManager = $flagManager;
+        $this->systemLogger = $systemLogger;
+        $this->setLimits($batchSize, $timeBudgetSeconds, $maxConsecutiveLookupFailures);
     }
 
     /**
-     * Execute the cron.
+     * Payment method handled by this cron.
      *
-     * @return void
+     * @return string
      */
-    public function execute()
+    protected function getMethodCode(): string
     {
-        $orders = $this->collectionFactory->create()
-            ->addFieldToFilter('state', Order::STATE_NEW);
+        return ConfigCheckoutCredits::METHOD;
+    }
 
-        $orders->getSelect()
-            ->join(
-                ['sop' => $this->getSalesOrderPaymentTableName()],
-                'main_table.entity_id = sop.parent_id',
-                ['method']
-            )
-            ->where(
-                new \Zend_Db_Expr(
-                    "sop.method = ? 
-                        AND TIME_TO_SEC(
-                            TIMEDIFF(CURRENT_TIMESTAMP(),
-                                STR_TO_DATE(
-                                    REPLACE(
-                                        SUBSTRING_INDEX(
-                                            JSON_UNQUOTE(JSON_EXTRACT(sop.additional_information, '$.date_of_expiration')),
-                                            '.', 
-                                            1
-                                        ),
-                                        'T', ' '
-                                    ),
-                                    '%Y-%m-%d %H:%i:%s'
-                                )
-                            )
-                        ) >= 0"
-                ), ConfigCheckoutCredits::METHOD);
-
-        foreach ($orders as $order) {
-            $orderId = $order->getEntityId();
-            $amount = $order->getTotalDue();
-            $baseAmount = $order->getBaseTotalDue();
-            $payment = $order->getPayment();
-            $payment->setPreparedMessage(__('Order Canceled.'));
-            $payment->registerVoidNotification($amount);
-            $payment->setIsTransactionApproved(false);
-            $payment->setIsTransactionDenied(true);
-            $payment->setIsTransactionPending(false);
-            $payment->setIsInProcess(true);
-            $payment->setIsTransactionClosed(true);
-            $payment->setShouldCloseParentTransaction(true);
-            $payment->setAmountCanceled($amount);
-            $payment->setBaseAmountCanceled($baseAmount);
-            $order->cancel();
-            $order->save();
-            $this->logger->debug([
-                'fetch'   => 'Cancel Order Id ' . $orderId,
-            ]);
-        }
+    /**
+     * Flag that keeps the last evaluated order and the ceiling of the round between executions.
+     *
+     * @return string
+     */
+    protected function getCursorFlagCode(): string
+    {
+        return 'mercadopago_cancel_checkout_credits_cursor';
     }
 }

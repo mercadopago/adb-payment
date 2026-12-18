@@ -37,44 +37,71 @@ class QuoteMpPaymentManagement implements QuoteMpPaymentManagementInterface
     private $maskedQuoteIdToQuoteId;
 
     /**
+     * @var CheckoutOwnershipValidator
+     */
+    private $ownershipValidator;
+
+    /**
      * QuoteMpPayment manager constructor.
      *
      * @param QuoteMpPaymentRepositoryInterface $quoteMpPaymentRepository
      * @param MaskedQuoteIdToQuoteIdInterface $maskedQuoteIdToQuoteId
      * @param CustomerSession $customerSession
+     * @param CheckoutOwnershipValidator $ownershipValidator
      *
      */
     public function __construct(
         QuoteMpPaymentRepositoryInterface $quoteMpPaymentRepository,
         MaskedQuoteIdToQuoteIdInterface $maskedQuoteIdToQuoteId,
-        CustomerSession $customerSession
+        CustomerSession $customerSession,
+        CheckoutOwnershipValidator $ownershipValidator
     ) {
         $this->quoteMpPaymentRepository = $quoteMpPaymentRepository;
         $this->maskedQuoteIdToQuoteId = $maskedQuoteIdToQuoteId;
         $this->customerSession = $customerSession;
+        $this->ownershipValidator = $ownershipValidator;
     }
 
     /**
      * Quote Mp Payment Information.
      *
+     * Guests identify the quote by its masked id, which must resolve to the checkout session quote.
+     * Logged-in customers (storefront session or customer token) use the quote id, which must be the
+     * checkout session quote or a quote of the customer. An unknown masked id, any other quote and a
+     * quote without a payment record are all reported with the same exception, without parameters.
+     *
      * @param string $quoteId
+     *
+     * @throws NoSuchEntityException
      *
      * @return array
      */
     public function getQuoteMpPayment(
         $quoteId
     ) {
-        if (!$this->customerSession->isLoggedIn()) {
-            $quoteId = $this->maskedQuoteIdToQuoteId->execute($quoteId);
+        if ($this->ownershipValidator->getLoggedInCustomerId() === null) {
+            if (!is_string($quoteId) || $quoteId === '') {
+                throw $this->recordNotFound();
+            }
+
+            try {
+                $quoteId = $this->maskedQuoteIdToQuoteId->execute($quoteId);
+            } catch (NoSuchEntityException $e) {
+                throw $this->recordNotFound();
+            }
+
+            if (!$this->ownershipValidator->isSessionQuote($quoteId)) {
+                throw $this->recordNotFound();
+            }
+        } elseif (!$this->ownershipValidator->canAccessQuote($quoteId)) {
+            throw $this->recordNotFound();
         }
 
         $info = [];
         $quote = $this->quoteMpPaymentRepository->getByQuoteId($quoteId);
 
         if ($quote === null) {
-            throw new NoSuchEntityException(
-                __('The payment record with quote ID %1 does not exist.', $quoteId)
-            );
+            throw $this->recordNotFound();
         }
 
         $info['data'] = [
@@ -85,5 +112,20 @@ class QuoteMpPaymentManagement implements QuoteMpPaymentManagementInterface
         ];
 
         return $info;
+    }
+
+    /**
+     * Build the exception used for quotes without an accessible payment record.
+     *
+     * Same parameterless message as OrderRepositoryInterface::get() for a missing entity (and as the
+     * other payment information routes), so the response reveals neither ids nor existence.
+     *
+     * @return NoSuchEntityException
+     */
+    private function recordNotFound(): NoSuchEntityException
+    {
+        return new NoSuchEntityException(
+            __("The entity that was requested doesn't exist. Verify the entity and try again.")
+        );
     }
 }

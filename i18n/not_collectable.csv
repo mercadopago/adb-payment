@@ -22,3 +22,4 @@
 "mp_status_detail","Status Detail (Mercado Pago)"
 "The CPF/CNPJ informed is invalid. Please correct it and try again.","The CPF/CNPJ informed is invalid. Please correct it and try again."
 "The identification number entered is invalid. Please check it and try again.","The identification number entered is invalid. Please check it and try again."
+"No Mercado Pago credential matches the payment environment. Check the store credentials.","No Mercado Pago credential matches the payment environment. Check the store credentials."
