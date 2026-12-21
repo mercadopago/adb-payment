@@ -105,6 +105,6 @@ class Pix extends \Magento\Payment\Block\Form
     {
         $storeId = $this->getBackendSessionQuote()->getStoreId();
 
-        return $this->config->getMerchantGatewayClientId($storeId);
+        return $this->config->getMerchantPublicKey($storeId);
     }
 }

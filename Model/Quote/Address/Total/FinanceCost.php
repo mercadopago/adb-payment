@@ -13,9 +13,11 @@ use Magento\Framework\Phrase;
 use Magento\Quote\Api\Data\PaymentInterface;
 use Magento\Quote\Api\Data\ShippingAssignmentInterface;
 use Magento\Quote\Model\Quote;
+use MercadoPago\AdbPayment\Plugin\FinanceCostTotalSegmentBaseAmount;
 use Magento\Quote\Model\Quote\Address\Total;
 use Magento\Quote\Model\Quote\Address\Total\AbstractTotal;
 use Magento\Quote\Model\QuoteValidator;
+use MercadoPago\AdbPayment\Model\Quote\FinanceCostApplicability;
 
 /**
  * Model for implementing the Finance Cost in Order totals.
@@ -38,20 +40,28 @@ class FinanceCost extends AbstractTotal
     protected $payment;
 
     /**
+     * @var FinanceCostApplicability
+     */
+    protected $applicability;
+
+    /**
      * Payment FinanceCost constructor.
      *
-     * @param QuoteValidator   $quoteValidator
-     * @param Session          $checkoutSession
-     * @param PaymentInterface $payment
+     * @param QuoteValidator                $quoteValidator
+     * @param Session                       $checkoutSession
+     * @param PaymentInterface              $payment
+     * @param FinanceCostApplicability $applicability
      */
     public function __construct(
         QuoteValidator $quoteValidator,
         Session $checkoutSession,
-        PaymentInterface $payment
+        PaymentInterface $payment,
+        FinanceCostApplicability $applicability
     ) {
         $this->quoteValidator = $quoteValidator;
         $this->checkoutSession = $checkoutSession;
         $this->payment = $payment;
+        $this->applicability = $applicability;
     }
 
     /**
@@ -76,6 +86,14 @@ class FinanceCost extends AbstractTotal
 
         $financeCost = $quote->getFinanceCostAmount();
         $baseFinanceCost = $quote->getBaseFinanceCostAmount();
+
+        // The finance cost only applies to the Mercado Pago card methods. Once another method is set
+        // on the quote, the stored cost is cleared as well, so it is never applied later unrecalculated.
+        if (!$this->applicability->isEligibleQuote($quote)) {
+            $financeCost = null;
+            $baseFinanceCost = null;
+            $this->applicability->clearStoredFinanceCost($quote);
+        }
 
         $total->setFinanceCostAmount($financeCost);
         $total->setBaseFinanceCostAmount($baseFinanceCost);
@@ -122,7 +140,16 @@ class FinanceCost extends AbstractTotal
         Total $total
     ) {
         $result = null;
-        $financeCost = $quote->getFinanceCostAmount();
+        // Show the amount the collector added to the totals; totals loaded without a new collection
+        // fall back to the value stored on the quote when the payment method supports it.
+        if ($total->hasData('finance_cost_amount')) {
+            $financeCost = $total->getData('finance_cost_amount');
+            $baseFinanceCost = $total->getData('base_finance_cost_amount');
+        } else {
+            $eligible = $this->applicability->isEligibleQuote($quote);
+            $financeCost = $eligible ? $quote->getFinanceCostAmount() : null;
+            $baseFinanceCost = $eligible ? $quote->getBaseFinanceCostAmount() : null;
+        }
         $labelByFinanceCost = $this->getLabelByFinanceCost($financeCost);
 
         if ($financeCost) {
@@ -130,6 +157,8 @@ class FinanceCost extends AbstractTotal
                 'code'  => $this->getCode(),
                 'title' => $labelByFinanceCost,
                 'value' => $financeCost,
+                // Exposed by Plugin\FinanceCostTotalSegmentBaseAmount for the installment calculation.
+                FinanceCostTotalSegmentBaseAmount::BASE_VALUE => $baseFinanceCost,
             ];
         }
 

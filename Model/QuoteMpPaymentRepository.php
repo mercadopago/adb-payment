@@ -58,6 +58,12 @@ class QuoteMpPaymentRepository implements QuoteMpPaymentRepositoryInterface
      */
     public function getByQuoteId($quoteId)
     {
+        $quoteId = $this->normalizeQuoteId($quoteId);
+
+        if ($quoteId === null) {
+            return null;
+        }
+
         $quoteMpPaymentCollection = $this->collectionFactory->create($quoteId);
         $quoteMpPayment = $quoteMpPaymentCollection->getLastItem();
 
@@ -73,6 +79,12 @@ class QuoteMpPaymentRepository implements QuoteMpPaymentRepositoryInterface
      */
     public function deleteByQuoteId($quoteId)
     {
+        $quoteId = $this->normalizeQuoteId($quoteId);
+
+        if ($quoteId === null) {
+            return;
+        }
+
         try {
             $quoteMpPaymentCollection = $this->collectionFactory->create($quoteId);
 
@@ -84,5 +96,26 @@ class QuoteMpPaymentRepository implements QuoteMpPaymentRepositoryInterface
         } catch (\Throwable $e) {
             throw new LocalizedException(__($e->getMessage()));
         }
+    }
+
+    /**
+     * Normalize a quote id, returning null for anything that is not a positive integer.
+     *
+     * @param mixed $quoteId
+     * @return int|null
+     */
+    private function normalizeQuoteId($quoteId): ?int
+    {
+        if (is_int($quoteId)) {
+            return $quoteId > 0 ? $quoteId : null;
+        }
+
+        if (is_string($quoteId) && ctype_digit($quoteId)) {
+            $quoteId = (int) $quoteId;
+
+            return $quoteId > 0 ? $quoteId : null;
+        }
+
+        return null;
     }
 }

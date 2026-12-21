@@ -14,7 +14,8 @@ define([
     'Magento_Catalog/js/price-utils',
     'Magento_Checkout/js/model/payment/additional-validators',
     'MercadoPago_AdbPayment/js/view/payment/method-renderer/validate-form-security',
-    'Magento_Checkout/js/action/redirect-on-success'
+    'Magento_Checkout/js/action/redirect-on-success',
+    'MercadoPago_AdbPayment/js/model/finance-cost'
 ], function (
     _,
     $,
@@ -25,6 +26,7 @@ define([
     additionalValidators,
     validateFormSecurity,
     redirectOnSuccessAction,
+    financeCost,
  ) {
     'use strict';
     return Component.extend({
@@ -99,6 +101,17 @@ define([
             });
 
             self.inputValueProgress.subscribe((value) => {
+                // Keep the split within the currency precision: the card amounts are sent as typed and the
+                // gateway rounds each one, so 20.005 + 23.995 would be charged as 20.01 + 24.00.
+                // Checked on the number, as the field also accepts exponent notation (20005e-3).
+                const numericValue = parseFloat(value);
+
+                if (!self.isSiteIdMCOorMLC() && value && !isNaN(numericValue) &&
+                    (/e/i.test(value.toString()) || parseFloat(numericValue.toFixed(2)) !== numericValue)) {
+                    self.inputValueProgress(self.FormattedCurrencyToInstallments(numericValue));
+                    return;
+                }
+
                 self.installmentsAmount(value);
                 self.validateMinValue(value);
                 if (self.isSiteIdMCOorMLC() && value){
@@ -118,10 +131,8 @@ define([
             quote.totals.subscribe((value) => {
                 const self = this;
 
-                const fcObject = value.total_segments.filter(segment => segment.code === 'finance_cost_amount')[0] ?? null
-                const financeCostAmount = fcObject && fcObject.value ? fcObject.value : 0;
-
-                const newAmount = self.FormattedCurrencyToInstallments(value.base_grand_total - financeCostAmount);
+                // The finance cost segment is in quote currency: subtract its base currency value.
+                const newAmount = self.FormattedCurrencyToInstallments(financeCost.getBaseAmountWithoutFinanceCost(value));
                 const amount = self.amount();
 
                 self.amount(newAmount);
@@ -134,9 +145,10 @@ define([
 
                 const currentCardAmount = self.cardIndex() == 0
                     ? self.FormattedCurrencyToInstallments(firstCardAmount)
-                    : self.FormattedCurrencyToInstallments(newAmount - firstCardAmount);
+                    : self.getSecondCardAmount(firstCardAmount);
 
-                if (currentCardAmount !== self.installmentsAmount()) {
+                // installmentsAmount may hold a number (e.g. 50) while currentCardAmount is a formatted string ("50.00")
+                if (currentCardAmount !== self.FormattedCurrencyToInstallments(self.installmentsAmount())) {
                     self.installmentsAmount(currentCardAmount);
                 }
             });
@@ -312,12 +324,25 @@ define([
             }
 
             this.cardIndex(1);
-            this.installmentsAmount(this.amount() - this.installmentsAmount());
+            this.installmentsAmount(this.getSecondCardAmount(this.installmentsAmount()));
             this.mpSelectedCardType('');
             this.mpCardListInstallments('');
             this.installmentWasCalculated(false),
             this.resetCardForm();
             this.initForm();
+        },
+
+        /**
+         * Amount left for the second card, subtracted in the currency minor units
+         * @param {Number|String} firstCardAmount
+         * @returns {String}
+         */
+        getSecondCardAmount(firstCardAmount) {
+            const unitsPerAmount = this.isSiteIdMCOorMLC() ? 1 : 100;
+
+            return this.FormattedCurrencyToInstallments(
+                (Math.round(this.amount() * unitsPerAmount) - Math.round(firstCardAmount * unitsPerAmount)) / unitsPerAmount
+            );
         },
 
         getProgressBarWidth() {

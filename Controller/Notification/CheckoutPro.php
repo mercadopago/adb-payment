@@ -14,6 +14,7 @@ use Magento\Framework\App\Request\InvalidRequestException;
 use Magento\Framework\App\RequestInterface;
 use Magento\Framework\Controller\ResultInterface;
 use Magento\Sales\Api\Data\OrderInterface;
+use Magento\Sales\Model\Order;
 use Magento\Sales\Model\Order\Payment\Transaction;
 use MercadoPago\AdbPayment\Controller\MpIndex;
 use MercadoPago\AdbPayment\Model\Notification\Refund\CheckoutPro as CheckoutProRefund;
@@ -104,14 +105,13 @@ class CheckoutPro extends MpIndex implements CsrfAwareActionInterface
             $mpTransactionId = $mercadopagoData["multiple_payment_transaction_id"];
         }
 
-        $searchCriteria = $this->searchCriteria
-            ->addFilter('txn_id', $mpTransactionId)
-            ->addFilter('txn_type', 'order')
-            ->create();
-
         try {
-            /** @var TransactionRepositoryInterface $transactions */
-            $transactions = $this->transaction->getList($searchCriteria)->getItems();
+            $transactions = $this->getNotificationTransactions(
+                $mpTransactionId,
+                $this->notificationStoreId,
+                null,
+                Transaction::TYPE_ORDER
+            );
         } catch (Exception $exc) {
             return $this->createResult(
                 500,
@@ -128,6 +128,7 @@ class CheckoutPro extends MpIndex implements CsrfAwareActionInterface
 
         foreach ($transactions as $transaction) {
             $order = $this->getOrderData($transaction->getOrderId());
+            $this->observeCancelledOrder($order, $mercadopagoData);
             $payment = $order->getPayment();
 
             if ($mpStatus === 'refunded') {
@@ -182,6 +183,23 @@ class CheckoutPro extends MpIndex implements CsrfAwareActionInterface
         $result = $this->createResult(200, ['empty' => null]);
 
         return $result;
+    }
+
+    /**
+     * Verify an order already cancelled against an approved payment in the notification.
+     *
+     * Best effort: it never changes the order or the notification response.
+     *
+     * @param mixed $order
+     * @param array $mercadopagoData
+     *
+     * @return void
+     */
+    protected function observeCancelledOrder($order, array $mercadopagoData): void
+    {
+        if ($this->cancellationTelemetry !== null && $order instanceof Order) {
+            $this->cancellationTelemetry->observeApprovedNotification($order, $mercadopagoData);
+        }
     }
 
     /**

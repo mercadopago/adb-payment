@@ -111,7 +111,7 @@ class MerchantPaymentMethods implements ArrayInterface
         $urisScope = $isSandbox ? 'beta' : 'prod';
         $uri = '/ppcore/' . $urisScope . '/payment-methods/v1/payment-methods';
         $clientHeaders = $this->mercadopagoConfig->getClientHeadersNoAuthMpPluginsPhpSdk($storeId);
-        $clientHeaders[] = 'Authorization: ' . $this->mercadopagoConfig->getMerchantGatewayClientId($storeId);
+        $clientHeaders[] = 'Authorization: ' . $this->mercadopagoConfig->getMerchantPublicKey($storeId);
 
         try {
             $result = $client->get($uri, $clientHeaders);

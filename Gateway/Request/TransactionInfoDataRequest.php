@@ -8,11 +8,13 @@
 namespace MercadoPago\AdbPayment\Gateway\Request;
 
 use InvalidArgumentException;
+use Magento\Framework\Exception\LocalizedException;
 use Magento\Payment\Gateway\Data\PaymentDataObjectInterface;
 use Magento\Payment\Gateway\Request\BuilderInterface;
 use Magento\Payment\Model\InfoInterface;
 use MercadoPago\AdbPayment\Gateway\Config\Config;
 use MercadoPago\AdbPayment\Gateway\Config\ConfigTwoCc;
+use MercadoPago\AdbPayment\Gateway\Data\Order\OrderAdapterFactory;
 use MercadoPago\AdbPayment\Gateway\SubjectReader;
 
 /**
@@ -52,6 +54,21 @@ class TransactionInfoDataRequest implements BuilderInterface
     public const NUM_CARDS = 2;
 
     /**
+     * Tolerance when comparing the sum of the card amounts with the order total.
+     */
+    public const AMOUNT_TOLERANCE = 0.01;
+
+    /**
+     * Tolerance for sites whose amounts have no decimals (one currency unit).
+     */
+    public const AMOUNT_TOLERANCE_WITHOUT_DECIMALS = 1;
+
+    /**
+     * Sites whose amounts are formatted without decimals (see Config::formatPrice).
+     */
+    public const SITES_WITHOUT_DECIMALS = ['MCO', 'MLC'];
+
+    /**
      * @var SubjectReader
      */
     protected $subjectReader;
@@ -67,24 +84,34 @@ class TransactionInfoDataRequest implements BuilderInterface
     protected $configTwoCc;
 
     /**
-     * @param SubjectReader       $subjectReader
-     * @param Config              $config
-     * @param ConfigTwoCc         $configTwoCc
+     * @var OrderAdapterFactory
+     */
+    protected $orderAdapterFactory;
+
+    /**
+     * @param SubjectReader            $subjectReader
+     * @param Config                   $config
+     * @param ConfigTwoCc              $configTwoCc
+     * @param OrderAdapterFactory $orderAdapterFactory
      */
     public function __construct(
         SubjectReader $subjectReader,
         Config $config,
-        ConfigTwoCc $configTwoCc
+        ConfigTwoCc $configTwoCc,
+        OrderAdapterFactory $orderAdapterFactory
     ) {
         $this->subjectReader = $subjectReader;
         $this->config = $config;
         $this->configTwoCc = $configTwoCc;
+        $this->orderAdapterFactory = $orderAdapterFactory;
     }
 
     /**
      * Build.
      *
      * @param array $buildSubject
+     *
+     * @throws LocalizedException
      */
     public function build(array $buildSubject)
     {
@@ -109,11 +136,16 @@ class TransactionInfoDataRequest implements BuilderInterface
      * Data for CC.
      *
      * @param InfoInterface $payment
+     * @param mixed         $order
+     *
+     * @throws LocalizedException
      *
      * @return array
      */
     public function getDataPaymetTwoCc($payment, $order)
     {
+        $this->validateCardAmounts($payment, $order);
+
         $instruction = [];
 
         $instruction[self::TRANSACTION_INFO] = [];
@@ -132,4 +164,84 @@ class TransactionInfoDataRequest implements BuilderInterface
         return $instruction;
     }
 
+    /**
+     * Refuse the payment when the card amounts do not add up to the order total.
+     *
+     * Each card amount must be positive and their sum must match the value sent as transaction_amount
+     * (see getTransactionAmount()), within AMOUNT_TOLERANCE (one unit on sites without decimals).
+     *
+     * @param InfoInterface $payment
+     * @param mixed         $order
+     *
+     * @throws LocalizedException
+     *
+     * @return void
+     */
+    protected function validateCardAmounts($payment, $order)
+    {
+        $storeId = $order->getStoreId();
+        $grandTotal = $this->config->formatPrice($this->getTransactionAmount($payment), $storeId);
+        $cardsTotal = 0.0;
+
+        for ($i = 0; $i < self::NUM_CARDS; $i++) {
+            $cardAmount = $payment->getAdditionalInformation('card_'.$i.'_amount');
+
+            if (!is_numeric($cardAmount)) {
+                throw $this->cardAmountsMismatch();
+            }
+
+            $cardAmount = $this->config->formatPrice($cardAmount, $storeId);
+
+            if (!is_finite($cardAmount) || $cardAmount <= 0) {
+                throw $this->cardAmountsMismatch();
+            }
+
+            $cardsTotal += $cardAmount;
+        }
+
+        $tolerance = in_array($this->config->getMpSiteId($storeId), self::SITES_WITHOUT_DECIMALS, true)
+            ? self::AMOUNT_TOLERANCE_WITHOUT_DECIMALS
+            : self::AMOUNT_TOLERANCE;
+
+        if (round(abs($cardsTotal - $grandTotal), 2) > $tolerance) {
+            throw $this->cardAmountsMismatch();
+        }
+    }
+
+    /**
+     * Get the amount sent as transaction_amount for the payment.
+     *
+     * Computed exactly as TransactionAmountDataRequest does: the module OrderAdapter built from the
+     * payment order, whose getGrandTotalAmount() is the order grand total (order currency). The core
+     * gateway OrderAdapter in the payment data object returns the base grand total instead, so it is
+     * not used here.
+     *
+     * @param InfoInterface $payment
+     *
+     * @throws LocalizedException When the payment has no order.
+     *
+     * @return float
+     */
+    private function getTransactionAmount($payment): float
+    {
+        $order = method_exists($payment, 'getOrder') ? $payment->getOrder() : null;
+
+        if (!$order) {
+            throw $this->cardAmountsMismatch();
+        }
+
+        return (float) $this->orderAdapterFactory->create(['order' => $order])->getGrandTotalAmount();
+    }
+
+    /**
+     * Build the exception used when the card amounts do not match the order total.
+     *
+     * @return LocalizedException
+     */
+    private function cardAmountsMismatch(): LocalizedException
+    {
+        return new LocalizedException(
+            __('The card amounts do not match the order total. Please review the amounts and try again.')
+        );
+    }
 }

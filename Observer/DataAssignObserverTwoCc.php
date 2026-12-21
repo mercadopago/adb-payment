@@ -13,6 +13,7 @@ use Magento\Payment\Observer\AbstractDataAssignObserver;
 use Magento\Quote\Api\Data\PaymentInterface;
 use MercadoPago\AdbPayment\Gateway\Request\MpDeviceSessionId;
 use MercadoPago\AdbPayment\Gateway\Request\MpFlowId;
+use MercadoPago\AdbPayment\Model\FinanceCost\CardFinanceCost;
 
 /**
  * Payment data assignment class by card.
@@ -72,6 +73,19 @@ class DataAssignObserverTwoCc extends AbstractDataAssignObserver
     ];
 
     /**
+     * @var CardFinanceCost
+     */
+    private $cardFinanceCost;
+
+    /**
+     * @param CardFinanceCost $cardFinanceCost
+     */
+    public function __construct(CardFinanceCost $cardFinanceCost)
+    {
+        $this->cardFinanceCost = $cardFinanceCost;
+    }
+
+    /**
      * Execute.
      *
      * @param Observer $observer
@@ -101,5 +115,19 @@ class DataAssignObserverTwoCc extends AbstractDataAssignObserver
                 }
             }
         }
+
+        // The card finance costs are only kept when they match the validated quote finance cost, and
+        // only for cards paid in more than one installment.
+        $cards = [];
+
+        for ($i = 0; $i < self::MAX_CARDS; $i++) {
+            $cards[] = [
+                str_replace('{COUNT}', (string) $i, self::CARD_FINANCE_COST),
+                str_replace('{COUNT}', (string) $i, self::CARD_AMOUNT),
+                str_replace('{COUNT}', (string) $i, self::CARD_INSTALLMENTS),
+            ];
+        }
+
+        $this->cardFinanceCost->keepConsistentWithQuote($paymentInfo, $cards);
     }
 }

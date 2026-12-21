@@ -5,6 +5,31 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+## [1.16.0] - 2026-12-01
+### Added
+- Add `Config::getMerchantPublicKey()` and use it throughout the module. The existing `client_id_production` and `client_id_sandbox` settings continue to hold the public key.
+
+### Changed
+- Apply the credit card method’s minimum and maximum order totals to saved cards.
+- Disable monthly merchant information synchronization. Merchants can still synchronize from the admin or with the CLI command.
+
+### Fixed
+- Allow the cart and checkout to load on PHP 8.5 when the Mercado Pago site ID is missing. Missing and unrecognized site IDs use the Argentina terms link, and supported sites retain their own link.
+- Keep the second card’s installment selection when checkout totals refresh. Calculate the amount remaining on the second card using the currency’s minor units so rounding preserves the split.
+- Check payment status with the credentials of the environment (production or sandbox) where the payment was created.
+- In multi-store setups, update the order in the store where the payment was created when processing notifications.
+- For Brazilian boleto orders, take the payer’s CPF or CNPJ from the customer tax ID or the billing address. If neither has it, ask the buyer for the document before sending the payment.
+- Hide the offline payment option list when the store offers a single method. The payment title identifies the method and the due date remains visible.
+- Checkout Pro and Checkout Credits now check payment status before cancelling expired orders. Orders with approved or pending payments stay open for re-evaluation. Thanks to Francisco F. ([@FranciscoF-KO](https://github.com/FranciscoF-KO)) for the [original contribution](https://github.com/mercadopago/adb-payment/pull/55).
+- An error in one expired order no longer stops the cancellation of the others.
+- When an expired order is cancelled, its Checkout Pro payment link is also expired, so it can no longer be paid.
+- PSE and Webpay status checks still run when an earlier Mercado Pago job is delayed.
+
+### Deprecated
+- `Config::getMerchantGatewayClientId()` is now an alias of `Config::getMerchantPublicKey()`. Extensions intercepting the old getter should move their plugin to the new getter so it still intercepts the module’s own calls.
+
 ## [1.15.7] - 2026-10-27
 ### Changed
 - Rename the Credits payment method to Mercado Crédito (Mercado Parcelado in the `pt_BR` locale), apply UX-approved translations for its minimum-amount error, pending-order comment and logo metadata, and update the Checkout Pro informational copy for Argentina, Mexico, and Brazil.

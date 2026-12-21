@@ -14,6 +14,7 @@ use Magento\Payment\Observer\AbstractDataAssignObserver;
 use Magento\Quote\Api\Data\PaymentInterface;
 use MercadoPago\AdbPayment\Gateway\Request\MpDeviceSessionId;
 use MercadoPago\AdbPayment\Gateway\Request\MpFlowId;
+use MercadoPago\AdbPayment\Model\FinanceCost\CardFinanceCost;
 
 /**
  * Payment data assignment class by card.
@@ -99,13 +100,25 @@ class DataAssignObserverCc extends AbstractDataAssignObserver
         self::CARD_EXP_M,
         self::CARD_EXP_Y,
         self::CARD_INSTALLMENTS,
-        self::CARD_FINANCE_COST,
         self::CARD_SAVE,
         self::CARD_PUBLIC_ID,
         self::MP_USER_ID,
         MpDeviceSessionId::MP_DEVICE_SESSION_ID,
         MpFlowId::MP_FLOW_ID,
     ];
+
+    /**
+     * @var CardFinanceCost
+     */
+    private $cardFinanceCost;
+
+    /**
+     * @param CardFinanceCost $cardFinanceCost
+     */
+    public function __construct(CardFinanceCost $cardFinanceCost)
+    {
+        $this->cardFinanceCost = $cardFinanceCost;
+    }
 
     /**
      * Execute.
@@ -136,5 +149,8 @@ class DataAssignObserverCc extends AbstractDataAssignObserver
                 }
             }
         }
+
+        // The card finance cost comes from the validated quote finance cost, not from the checkout.
+        $this->cardFinanceCost->assignFromQuote($paymentInfo, self::CARD_FINANCE_COST, self::CARD_INSTALLMENTS);
     }
 }

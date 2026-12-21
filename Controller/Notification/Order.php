@@ -18,7 +18,7 @@ use MercadoPago\AdbPayment\Model\Notification\Refund\Order\RefundOrder;
 
 /**
  * Controller Notification Order - Notification receiver for Order API.
- * 
+ *
  * Now extends directly from MpIndex which handles both Payment and Order API.
  */
 class Order extends MpIndex implements CsrfAwareActionInterface
@@ -105,7 +105,7 @@ class Order extends MpIndex implements CsrfAwareActionInterface
         }
 
         $transactions = $this->getTransactionsByTxnId($mpTransactionId);
-        
+
         if (empty($transactions)) {
             $this->sendNotificationErrorMetric(422, 'Nothing to process - Transaction not found');
             return $this->createResult(422, [
@@ -148,12 +148,7 @@ class Order extends MpIndex implements CsrfAwareActionInterface
     private function getTransactionsByTxnId($mpTransactionId): array
     {
         try {
-            $searchCriteria = $this->searchCriteria
-                ->addFilter('txn_id', $mpTransactionId)
-                ->setPageSize(1)
-                ->create();
-
-            return $this->transaction->getList($searchCriteria)->getItems();
+            return $this->getNotificationTransactions($mpTransactionId, $this->notificationStoreId);
         } catch (Exception $exc) {
             $this->logger->debug([
                 'action' => 'error_getting_transactions',
@@ -217,9 +212,9 @@ class Order extends MpIndex implements CsrfAwareActionInterface
     {
         try {
             $source = $this->extractSourceFromNotification($respData);
-            
+
             $this->sendRefundNotificationOriginMetric($source);
-            
+
             $refund = new RefundOrder(
                 $this->config,
                 $this->notifierPool,
@@ -268,12 +263,12 @@ class Order extends MpIndex implements CsrfAwareActionInterface
         if ($isNotApplicable['isInvalid']) {
             $errorCode = $isNotApplicable['code'] ?? 'validation_failed';
             if ($errorCode !== 200 && $errorCode !== 'validation_failed') {
-                $errorMessage = is_array($isNotApplicable['msg']) 
-                    ? json_encode($isNotApplicable['msg']) 
+                $errorMessage = is_array($isNotApplicable['msg'])
+                    ? json_encode($isNotApplicable['msg'])
                     : (string)($isNotApplicable['msg'] ?? 'Invalid notification');
                 $this->sendNotificationErrorMetric($errorCode, $errorMessage);
             }
-            
+
             return $isNotApplicable;
         }
         $order = $this->fetchStatus->fetch($order->getEntityId(), $mpTransactionId);
@@ -385,17 +380,17 @@ class Order extends MpIndex implements CsrfAwareActionInterface
     private function extractSourceFromNotification(array $notificationData): string
     {
         $paymentsDetails = $notificationData['payments_details'] ?? [];
-        
+
         foreach ($paymentsDetails as $paymentData) {
             $refunds = $paymentData['refunds'] ?? [];
-            
+
             foreach ($refunds as $refund) {
                 if ($refund['notifying'] ?? false) {
                     return $refund['source'] ?? '';
                 }
             }
         }
-        
+
         return '';
     }
 
@@ -410,7 +405,7 @@ class Order extends MpIndex implements CsrfAwareActionInterface
         try {
             // Map source to origin name
             $origin = $this->mapSourceToOrigin($source);
-            
+
             $this->metricsClient->sendEvent(
                 'magento_pix_refund_notification_origin',
                 $origin,
@@ -436,11 +431,11 @@ class Order extends MpIndex implements CsrfAwareActionInterface
         if ($source === 'mp-op-pp-order-api') {
             return 'Magento';
         }
-        
+
         if ($source === 'other') {
             return 'Panel_Mercado_Pago';
         }
-        
+
         // Fallback: return source as-is if not mapped
         return $source;
     }

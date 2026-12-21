@@ -67,7 +67,7 @@ class ConfigProviderBase implements ConfigProviderInterface
             'payment' => [
                 Config::METHOD => [
                     'isActive'      => false,
-                    'public_key'    => $this->config->getMerchantGatewayClientId($storeId),
+                    'public_key'    => $this->config->getMerchantPublicKey($storeId),
                     'locale'        => $this->getLocale(),
                     'mp_site_id'    => $this->config->getMpSiteId($storeId),
                     'plugin_version' => $this->config->getModuleVersion(),

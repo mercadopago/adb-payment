@@ -39,10 +39,19 @@ class Notification {
         $this->logger = $logger;
     }
 
-    public function get(string $notificationId, string $storeId)
+    /**
+     * Fetch a notification with credentials matching its payment environment.
+     *
+     * @param string $notificationId
+     * @param string $storeId
+     * @param bool|null $isTest
+     * @return array
+     * @throws Exception
+     */
+    public function get(string $notificationId, string $storeId, ?bool $isTest = null)
     {
         try {
-            $sdk = $this->config->getSdkInstance($storeId);
+            $sdk = $this->config->getSdkInstance((int) $storeId, $isTest);
             $notificationInstance = $sdk->getNotificationInstance();
         } catch (\Throwable $e) {
             // phpcs:ignore Magento2.Exceptions.DirectThrow

@@ -12,6 +12,7 @@ namespace MercadoPago\AdbPayment\Model\MPApi;
 use Magento\Framework\Serialize\Serializer\Json;
 use Magento\Payment\Model\Method\Logger;
 use MercadoPago\AdbPayment\Gateway\Config\Config;
+use MercadoPago\AdbPayment\Helper\OrderApiHeadersBuilder;
 use MercadoPago\PP\Sdk\HttpClient\HttpClient;
 use MercadoPago\PP\Sdk\HttpClient\Requester\CurlRequester;
 
@@ -32,21 +33,52 @@ class PaymentGet {
      */
     protected $logger;
 
-    public function __construct(Config $config, Json $json, Logger $logger)
-    {
+    /**
+     * @var OrderApiHeadersBuilder
+     */
+    protected $headersBuilder;
+
+    /**
+     * @param Config $config
+     * @param Json $json
+     * @param Logger $logger
+     * @param OrderApiHeadersBuilder $headersBuilder
+     */
+    public function __construct(
+        Config $config,
+        Json $json,
+        Logger $logger,
+        OrderApiHeadersBuilder $headersBuilder
+    ) {
         $this->config = $config;
         $this->json = $json;
         $this->logger = $logger;
+        $this->headersBuilder = $headersBuilder;
     }
 
-    public function get(string $paymentId, string $storeId)
+    /**
+     * Get a payment from the Mercado Pago Payments API.
+     *
+     * @param string    $paymentId Numeric Mercado Pago payment id
+     * @param string    $storeId
+     * @param bool|null $isTest
+     *
+     * @throws \InvalidArgumentException When the payment id is not numeric
+     *
+     * @return mixed
+     */
+    public function get(string $paymentId, string $storeId, ?bool $isTest = null)
     {
+        if (!ctype_digit($paymentId)) {
+            throw new \InvalidArgumentException('Invalid Mercado Pago payment id.');
+        }
+
         $requester = new CurlRequester();
         $baseUrl = $this->config->getApiUrl();
         $client  = new HttpClient($baseUrl, $requester);
 
         $uri = '/v1/payments/'.$paymentId;
-        $clientHeaders = $this->config->getClientHeadersMpPluginsPhpSdk($storeId);
+        $clientHeaders = $this->headersBuilder->buildPaymentHeaders($storeId, $isTest);
 
         $responseBody = null;
         try {

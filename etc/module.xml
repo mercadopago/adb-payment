@@ -8,7 +8,7 @@
  */
 -->
 <config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="urn:magento:framework:Module/etc/module.xsd">
-    <module name="MercadoPago_AdbPayment" setup_version="1.15.7">
+    <module name="MercadoPago_AdbPayment" setup_version="1.16.0">
         <sequence>
             <module name="Magento_Customer"/>
             <module name="Magento_Payment"/>
@@ -17,6 +17,7 @@
             <module name="Magento_Catalog"/>
             <module name="Magento_Quote"/>
             <module name="Magento_Sales"/>
+            <module name="Magento_Authorization"/>
         </sequence>
     </module>
 </config>
